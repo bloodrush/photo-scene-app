@@ -1,0 +1,10 @@
+.env
+.env.local
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+.DS_Store
+scripts/fixtures/*.jpg
+scripts/fixtures/*.jpeg
+scripts/fixtures/*.png
