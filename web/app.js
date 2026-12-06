@@ -1,24 +1,116 @@
-export function show(screenId) {
-  document.querySelectorAll(".screen").forEach((el) => {
-    el.hidden = el.id !== screenId;
-  });
-}
+import { startCamera, stopCamera, captureFrame } from '/camera.js';
 
+// --- DOM refs ---
+const videoEl = document.getElementById('camera-view');
+const canvasEl = document.getElementById('camera-canvas');
+const cameraOverlay = document.getElementById('camera-overlay');
+const cameraSlotLabel = document.getElementById('camera-slot-label');
+
+// --- State ---
+const photos = new Map(); // 1|2|3 → Blob
+let _cameraStream = null;
+let _captureSlot = null;
+let _sessionId = null;
+
+// --- Screen management ---
+export function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.setAttribute('hidden', ''));
+  document.getElementById(id)?.removeAttribute('hidden');
+}
 window.show = show;
 
-function init() {
-  if (localStorage.getItem("disclosure-accepted")) {
-    show("screen-photos");
-  } else {
-    show("screen-disclosure");
+export function getSessionId() { return _sessionId; }
+
+// --- Init ---
+show(localStorage.getItem('disclosure-accepted') ? 'screen-photos' : 'screen-disclosure');
+console.log('Photo Director ready');
+
+// --- Disclosure ---
+document.getElementById('btn-disclosure-accept').addEventListener('click', () => {
+  localStorage.setItem('disclosure-accepted', '1');
+  show('screen-photos');
+});
+
+// --- Camera: open ---
+async function openCameraForSlot(slot) {
+  _captureSlot = slot;
+  cameraSlotLabel.textContent = `Photo ${slot} of 3`;
+  try {
+    _cameraStream = await startCamera(videoEl);
+    cameraOverlay.removeAttribute('hidden');
+  } catch (err) {
+    alert(`Camera unavailable: ${err.message}`);
   }
-
-  document.getElementById("btn-disclosure-accept").addEventListener("click", () => {
-    localStorage.setItem("disclosure-accepted", "1");
-    show("screen-photos");
-  });
-
-  console.log("Photo Director ready");
 }
 
-init();
+// --- Camera: capture ---
+document.getElementById('btn-capture').addEventListener('click', async () => {
+  const blob = await captureFrame(videoEl, canvasEl);
+  stopCamera(_cameraStream);
+  _cameraStream = null;
+  cameraOverlay.setAttribute('hidden', '');
+
+  photos.set(_captureSlot, blob);
+  document.getElementById(`preview-${_captureSlot}`).src = URL.createObjectURL(blob);
+  document.getElementById(`slot-${_captureSlot}`).classList.add('photo-slot--captured');
+  updateConfirmButton();
+});
+
+// --- Camera: cancel ---
+document.getElementById('btn-camera-cancel').addEventListener('click', () => {
+  stopCamera(_cameraStream);
+  _cameraStream = null;
+  cameraOverlay.setAttribute('hidden', '');
+});
+
+// --- Photo slots ---
+document.querySelectorAll('.photo-slot__take').forEach(btn =>
+  btn.addEventListener('click', () => openCameraForSlot(+btn.dataset.slot))
+);
+
+document.querySelectorAll('.photo-slot__retake').forEach(btn =>
+  btn.addEventListener('click', async () => {
+    const slot = +btn.dataset.slot;
+    photos.delete(slot);
+    document.getElementById(`preview-${slot}`).src = '';
+    document.getElementById(`slot-${slot}`).classList.remove('photo-slot--captured');
+    updateConfirmButton();
+    await openCameraForSlot(slot);
+  })
+);
+
+function updateConfirmButton() {
+  document.getElementById('btn-confirm-photos').disabled = photos.size < 3;
+}
+
+// --- Confirm photos → early scene-analysis trigger ---
+document.getElementById('btn-confirm-photos').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-confirm-photos');
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+
+  let lat = 0, lng = 0;
+  try {
+    const pos = await new Promise((res, rej) =>
+      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 10_000, maximumAge: 60_000 })
+    );
+    lat = pos.coords.latitude;
+    lng = pos.coords.longitude;
+  } catch {
+    // Step 4 adds proper blocking message; for now proceed without location
+    console.warn('Location unavailable');
+  }
+
+  const form = new FormData();
+  form.append('photo_1', photos.get(1), 'photo_1.jpg');
+  form.append('photo_2', photos.get(2), 'photo_2.jpg');
+  form.append('photo_3', photos.get(3), 'photo_3.jpg');
+  form.append('lat', lat);
+  form.append('lng', lng);
+
+  const res = await fetch('/api/session/photos', { method: 'POST', body: form });
+  const data = await res.json();
+  _sessionId = data.session_id;
+
+  show('screen-inputs');
+});

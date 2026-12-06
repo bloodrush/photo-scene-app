@@ -38,25 +38,25 @@
           <div class="photo-slot" id="slot-1">
             <span class="photo-slot__number">1</span>
             <span class="photo-slot__icon">+</span>
-            <img class="photo-slot__preview" id="preview-1" hidden alt="Photo 1 preview" />
+            <img class="photo-slot__preview" id="preview-1" alt="Photo 1 preview" />
             <button class="btn btn-sm photo-slot__take" data-slot="1">Take</button>
-            <button class="btn btn-sm btn-secondary photo-slot__retake" data-slot="1" hidden>Retake</button>
+            <button class="btn btn-sm photo-slot__retake" data-slot="1">Retake</button>
           </div>
 
           <div class="photo-slot" id="slot-2">
             <span class="photo-slot__number">2</span>
             <span class="photo-slot__icon">+</span>
-            <img class="photo-slot__preview" id="preview-2" hidden alt="Photo 2 preview" />
+            <img class="photo-slot__preview" id="preview-2" alt="Photo 2 preview" />
             <button class="btn btn-sm photo-slot__take" data-slot="2">Take</button>
-            <button class="btn btn-sm btn-secondary photo-slot__retake" data-slot="2" hidden>Retake</button>
+            <button class="btn btn-sm photo-slot__retake" data-slot="2">Retake</button>
           </div>
 
           <div class="photo-slot" id="slot-3">
             <span class="photo-slot__number">3</span>
             <span class="photo-slot__icon">+</span>
-            <img class="photo-slot__preview" id="preview-3" hidden alt="Photo 3 preview" />
+            <img class="photo-slot__preview" id="preview-3" alt="Photo 3 preview" />
             <button class="btn btn-sm photo-slot__take" data-slot="3">Take</button>
-            <button class="btn btn-sm btn-secondary photo-slot__retake" data-slot="3" hidden>Retake</button>
+            <button class="btn btn-sm photo-slot__retake" data-slot="3">Retake</button>
           </div>
 
         </div>
@@ -160,8 +160,16 @@
 
   </div>
 
-  <!-- Camera (Step 2) -->
-  <video id="camera-view" playsinline hidden></video>
+  <!-- Camera overlay -->
+  <div id="camera-overlay" hidden>
+    <span id="camera-slot-label" class="camera-slot-label">Photo 1 of 3</span>
+    <video id="camera-view" playsinline autoplay muted></video>
+    <div class="camera-controls">
+      <button id="btn-camera-cancel" class="camera-cancel-btn">Cancel</button>
+      <button id="btn-capture" class="camera-shutter-btn" aria-label="Take photo"></button>
+      <div style="width:72px"></div>
+    </div>
+  </div>
   <canvas id="camera-canvas" hidden></canvas>
 
   <script type="module" src="/app.js"></script>
