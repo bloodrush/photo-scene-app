@@ -5,6 +5,7 @@ const videoEl = document.getElementById('camera-view');
 const canvasEl = document.getElementById('camera-canvas');
 const cameraOverlay = document.getElementById('camera-overlay');
 const cameraSlotLabel = document.getElementById('camera-slot-label');
+const btnCapture = document.getElementById('btn-capture');
 
 // --- State ---
 const photos = new Map(); // 1|2|3 → Blob
@@ -17,7 +18,6 @@ export function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.setAttribute('hidden', ''));
   document.getElementById(id)?.removeAttribute('hidden');
 }
-window.show = show;
 
 export function getSessionId() { return _sessionId; }
 
@@ -35,8 +35,10 @@ document.getElementById('btn-disclosure-accept').addEventListener('click', () =>
 async function openCameraForSlot(slot) {
   _captureSlot = slot;
   cameraSlotLabel.textContent = `Photo ${slot} of 3`;
+  btnCapture.disabled = true; // disabled until canplay fires inside startCamera
   try {
     _cameraStream = await startCamera(videoEl);
+    btnCapture.disabled = false;
     cameraOverlay.removeAttribute('hidden');
   } catch (err) {
     alert(`Camera unavailable: ${err.message}`);
@@ -44,14 +46,26 @@ async function openCameraForSlot(slot) {
 }
 
 // --- Camera: capture ---
-document.getElementById('btn-capture').addEventListener('click', async () => {
+btnCapture.addEventListener('click', async () => {
+  btnCapture.disabled = true; // re-entrancy guard: prevent double-tap
+
   const blob = await captureFrame(videoEl, canvasEl);
+
+  if (!blob) {
+    // Video not ready yet — shouldn't happen since we wait for canplay, but guard anyway
+    btnCapture.disabled = false;
+    return;
+  }
+
   stopCamera(_cameraStream);
   _cameraStream = null;
   cameraOverlay.setAttribute('hidden', '');
 
+  const previewEl = document.getElementById(`preview-${_captureSlot}`);
+  if (previewEl.src) URL.revokeObjectURL(previewEl.src); // avoid leak on retake
+  previewEl.src = URL.createObjectURL(blob);
+
   photos.set(_captureSlot, blob);
-  document.getElementById(`preview-${_captureSlot}`).src = URL.createObjectURL(blob);
   document.getElementById(`slot-${_captureSlot}`).classList.add('photo-slot--captured');
   updateConfirmButton();
 });
@@ -72,7 +86,9 @@ document.querySelectorAll('.photo-slot__retake').forEach(btn =>
   btn.addEventListener('click', async () => {
     const slot = +btn.dataset.slot;
     photos.delete(slot);
-    document.getElementById(`preview-${slot}`).src = '';
+    const previewEl = document.getElementById(`preview-${slot}`);
+    if (previewEl.src) URL.revokeObjectURL(previewEl.src);
+    previewEl.src = '';
     document.getElementById(`slot-${slot}`).classList.remove('photo-slot--captured');
     updateConfirmButton();
     await openCameraForSlot(slot);
@@ -108,9 +124,16 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
   form.append('lat', lat);
   form.append('lng', lng);
 
-  const res = await fetch('/api/session/photos', { method: 'POST', body: form });
-  const data = await res.json();
-  _sessionId = data.session_id;
-
-  show('screen-inputs');
+  try {
+    const res = await fetch('/api/session/photos', { method: 'POST', body: form });
+    if (!res.ok) throw new Error(`Server error ${res.status}`);
+    const data = await res.json();
+    _sessionId = data.session_id;
+    show('screen-inputs');
+  } catch (err) {
+    console.error('Failed to upload photos:', err);
+    btn.disabled = false;
+    btn.textContent = 'Confirm photos';
+    alert('Could not send photos. Please check your connection and try again.');
+  }
 });
