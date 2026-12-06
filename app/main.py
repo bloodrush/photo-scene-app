@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from typing import Annotated
+
+from fastapi import FastAPI, Form, UploadFile
+from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.config import settings
+from app.director import run_director_streaming
+from app.scene import run_scene_analysis
+from app.schemas import SceneAnalysis
+
+
+# session_id -> {"task": asyncio.Task, "lat": float, "lng": float}
+_sessions: dict[str, dict] = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    for entry in _sessions.values():
+        task: asyncio.Task = entry["task"]
+        if not task.done():
+            task.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/api/session/photos")
+async def upload_photos(
+    photo_1: UploadFile,
+    photo_2: UploadFile,
+    photo_3: UploadFile,
+    lat: Annotated[float, Form()],
+    lng: Annotated[float, Form()],
+) -> dict:
+    images = [
+        await photo_1.read(),
+        await photo_2.read(),
+        await photo_3.read(),
+    ]
+    task = asyncio.create_task(run_scene_analysis(images))
+    session_id = str(uuid.uuid4())
+    _sessions[session_id] = {"task": task, "lat": lat, "lng": lng}
+    return {"session_id": session_id}
+
+
+@app.post("/api/session/{session_id}/generate")
+async def generate(
+    session_id: str,
+    gear: Annotated[str, Form()],
+    session_type: Annotated[str, Form()],
+    subjects: Annotated[str, Form()],
+    mood: Annotated[str | None, Form()] = None,
+) -> StreamingResponse:
+    entry = _sessions.get(session_id)
+
+    async def stream() -> AsyncGenerator[str, None]:
+        def sse(data: dict) -> str:
+            return f"data: {json.dumps(data)}\n\n"
+
+        if entry is None:
+            yield sse({"type": "error", "message": "Session not found."})
+            return
+
+        yield sse({"type": "status", "message": "Analyzing photos\u2026"})
+
+        task: asyncio.Task = entry["task"]
+        try:
+            scene: SceneAnalysis = await asyncio.wait_for(
+                asyncio.shield(task),
+                timeout=settings.scene_analysis_timeout_s,
+            )
+        except asyncio.TimeoutError:
+            yield sse({"type": "error", "message": "Scene analysis timed out."})
+            return
+        except Exception as exc:
+            yield sse({"type": "error", "message": f"Scene analysis failed: {exc}"})
+            return
+
+        yield sse({"type": "status", "message": "Planning shots\u2026"})
+
+        context: dict = {"sun": None, "weather": None, "place": None}
+        inputs: dict = {
+            "gear": gear,
+            "session_type": session_type,
+            "subjects": subjects,
+            "mood": mood,
+        }
+
+        async for chunk in run_director_streaming(scene, context, inputs):
+            yield sse({"type": "chunk", "text": chunk})
+
+        yield sse({"type": "done"})
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+app.mount("/", StaticFiles(directory="web", html=True))

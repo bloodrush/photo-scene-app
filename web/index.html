@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Photo Director</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="app">
+
+    <!-- Disclosure -->
+    <section id="screen-disclosure" class="screen">
+      <div class="screen-header">
+        <h1 class="app-name">Photo Director</h1>
+        <p class="app-tagline">AI-powered shot planning for your photo sessions.</p>
+      </div>
+      <div class="screen-body">
+        <div class="disclosure-box">
+          <p>Photos and location are sent to a third-party AI provider. Photos are not stored by this app.</p>
+        </div>
+        <p class="text-muted">Adults only. Portrait &middot; Wedding &middot; Fashion &middot; Street.</p>
+      </div>
+      <div class="screen-footer">
+        <button id="btn-disclosure-accept" class="btn btn-primary">I understand, continue</button>
+      </div>
+    </section>
+
+    <!-- Photos -->
+    <section id="screen-photos" class="screen" hidden>
+      <div class="screen-header">
+        <h2>Take 3 photos of the location</h2>
+        <p class="text-muted">Capture different angles to help the AI understand the space.</p>
+      </div>
+      <div class="screen-body">
+        <div class="photo-grid">
+
+          <div class="photo-slot" id="slot-1">
+            <span class="photo-slot__number">1</span>
+            <span class="photo-slot__icon">+</span>
+            <img class="photo-slot__preview" id="preview-1" hidden alt="Photo 1 preview" />
+            <button class="btn btn-sm photo-slot__take" data-slot="1">Take</button>
+            <button class="btn btn-sm btn-secondary photo-slot__retake" data-slot="1" hidden>Retake</button>
+          </div>
+
+          <div class="photo-slot" id="slot-2">
+            <span class="photo-slot__number">2</span>
+            <span class="photo-slot__icon">+</span>
+            <img class="photo-slot__preview" id="preview-2" hidden alt="Photo 2 preview" />
+            <button class="btn btn-sm photo-slot__take" data-slot="2">Take</button>
+            <button class="btn btn-sm btn-secondary photo-slot__retake" data-slot="2" hidden>Retake</button>
+          </div>
+
+          <div class="photo-slot" id="slot-3">
+            <span class="photo-slot__number">3</span>
+            <span class="photo-slot__icon">+</span>
+            <img class="photo-slot__preview" id="preview-3" hidden alt="Photo 3 preview" />
+            <button class="btn btn-sm photo-slot__take" data-slot="3">Take</button>
+            <button class="btn btn-sm btn-secondary photo-slot__retake" data-slot="3" hidden>Retake</button>
+          </div>
+
+        </div>
+      </div>
+      <div class="screen-footer">
+        <button id="btn-confirm-photos" class="btn btn-primary" disabled>Confirm photos</button>
+      </div>
+      <input type="file" id="camera-input" accept="image/*" capture="environment" hidden />
+    </section>
+
+    <!-- Inputs -->
+    <section id="screen-inputs" class="screen" hidden>
+      <div class="screen-header">
+        <h2>Session details</h2>
+      </div>
+      <div class="screen-body">
+
+        <div class="input-section">
+          <h3 class="input-section__title">Gear</h3>
+          <div id="gear-list"></div>
+          <button class="btn btn-secondary btn-sm" id="btn-add-gear">Add gear</button>
+        </div>
+
+        <div class="input-section">
+          <h3 class="input-section__title">Session type</h3>
+          <div class="chip-row" id="chip-session-type">
+            <button class="chip" data-value="portrait">Portrait</button>
+            <button class="chip" data-value="wedding">Wedding</button>
+            <button class="chip" data-value="fashion">Fashion</button>
+            <button class="chip" data-value="street">Street</button>
+          </div>
+        </div>
+
+        <div class="input-section">
+          <h3 class="input-section__title">Subjects</h3>
+          <div class="chip-row" id="chip-subjects">
+            <button class="chip" data-value="1">1</button>
+            <button class="chip" data-value="2">2</button>
+            <button class="chip" data-value="3">3</button>
+            <button class="chip" data-value="group">Group</button>
+          </div>
+          <div id="subject-genders" hidden>
+            <label class="text-muted">Subject genders (optional)</label>
+            <input type="text" class="text-input" id="input-genders" placeholder="e.g. woman, man" />
+          </div>
+        </div>
+
+        <div class="input-section">
+          <h3 class="input-section__title">Mood <span class="text-muted">(optional)</span></h3>
+          <input type="text" class="text-input" id="input-mood" placeholder="e.g. romantic, editorial, moody" />
+        </div>
+
+      </div>
+      <div class="screen-footer">
+        <button id="btn-confirm-inputs" class="btn btn-primary" disabled>Start planning</button>
+      </div>
+    </section>
+
+    <!-- Waiting -->
+    <section id="screen-waiting" class="screen screen--centered" hidden>
+      <div class="screen-body screen-body--center">
+        <div class="waiting-spinner"></div>
+        <p id="waiting-message" class="waiting-message">Analyzing photos&hellip;</p>
+        <p class="text-muted">Keep this browser tab open.</p>
+      </div>
+    </section>
+
+    <!-- Card -->
+    <section id="screen-card" class="screen" hidden>
+      <div class="screen-header card-header">
+        <span id="card-label" class="card-label">Card 1 of 3</span>
+        <span id="card-ready-badge" class="card-ready-badge" hidden>Ready</span>
+      </div>
+      <div class="screen-body">
+
+        <div class="card-section">
+          <h3 class="card-section__title">Environment</h3>
+          <ul class="card-bullets" id="card-environment"></ul>
+        </div>
+
+        <div class="card-section">
+          <h3 class="card-section__title">Posing</h3>
+          <ul class="card-bullets" id="card-posing"></ul>
+        </div>
+
+        <div class="card-section">
+          <h3 class="card-section__title">Camera</h3>
+          <ul class="card-bullets" id="card-camera"></ul>
+        </div>
+
+      </div>
+      <div class="screen-footer card-footer">
+        <div class="card-feedback">
+          <button class="btn btn-ghost btn-sm" id="btn-thumbs-up" aria-label="Thumbs up">&#128077;</button>
+          <button class="btn btn-ghost btn-sm" id="btn-thumbs-down" aria-label="Thumbs down">&#128078;</button>
+          <button class="btn btn-secondary btn-sm" id="btn-shot-done">Did I shoot this?</button>
+        </div>
+        <button id="btn-card-done" class="btn btn-primary">Done &rarr;</button>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Camera (Step 2) -->
+  <video id="camera-view" playsinline hidden></video>
+  <canvas id="camera-canvas" hidden></canvas>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

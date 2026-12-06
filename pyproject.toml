@@ -12,6 +12,7 @@ dependencies = [
     "astral>=3.2",
     "python-dotenv>=1.0",
     "pillow>=11.0",
+    "python-multipart>=0.0.9",
 ]
 
 [dependency-groups]
