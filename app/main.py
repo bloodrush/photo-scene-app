@@ -115,4 +115,6 @@ async def generate(
     )
 
 
-app.mount("/", StaticFiles(directory="web", html=True))
+import os
+if not os.getenv("VERCEL"):
+    app.mount("/", StaticFiles(directory="web", html=True))
