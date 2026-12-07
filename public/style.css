@@ -586,3 +586,26 @@ p {
   color: var(--text-muted);
   font-weight: 500;
 }
+
+/* Location error banner */
+
+.location-error {
+  background: #FEF3CD;
+  border: 1px solid #E8C842;
+  border-radius: var(--radius);
+  padding: 14px;
+}
+
+.location-error__title {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  margin: 0 0 4px 0;
+  color: var(--text);
+}
+
+.location-error__body {
+  font-size: 0.875rem;
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}

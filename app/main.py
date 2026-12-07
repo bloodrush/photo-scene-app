@@ -12,12 +12,13 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
+from app.context import run_context_scout
 from app.director import run_director_streaming
 from app.scene import run_scene_analysis
 from app.schemas import SceneAnalysis
 
 
-# session_id -> {"task": asyncio.Task, "lat": float, "lng": float}
+# session_id -> {"task": asyncio.Task, "context_task": asyncio.Task, "lat": float | None, "lng": float | None}
 _sessions: dict[str, dict] = {}
 
 
@@ -25,9 +26,10 @@ _sessions: dict[str, dict] = {}
 async def lifespan(app: FastAPI):
     yield
     for entry in _sessions.values():
-        task: asyncio.Task = entry["task"]
-        if not task.done():
-            task.cancel()
+        for key in ("task", "context_task"):
+            t: asyncio.Task | None = entry.get(key)
+            if t is not None and not t.done():
+                t.cancel()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -52,8 +54,9 @@ async def upload_photos(
     if photo_3 is not None:
         images.append(await photo_3.read())
     task = asyncio.create_task(run_scene_analysis(images))
+    context_task = asyncio.create_task(run_context_scout(lat, lng))
     session_id = str(uuid.uuid4())
-    _sessions[session_id] = {"task": task, "lat": lat, "lng": lng}
+    _sessions[session_id] = {"task": task, "context_task": context_task, "lat": lat, "lng": lng}
     return {"session_id": session_id}
 
 
@@ -93,6 +96,16 @@ async def generate(
         yield sse({"type": "status", "message": "Planning shots\u2026"})
 
         context: dict = {"sun": None, "weather": None, "place": None}
+        context_task: asyncio.Task | None = entry.get("context_task")
+        if context_task is not None:
+            try:
+                context = await asyncio.wait_for(
+                    asyncio.shield(context_task),
+                    timeout=settings.place_lookup_timeout_s,
+                )
+            except Exception:
+                pass  # proceed with empty context
+
         inputs: dict = {
             "gear": gear,
             "session_type": session_type,

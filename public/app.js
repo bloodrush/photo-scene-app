@@ -114,28 +114,38 @@ function resetPhotos() {
 
 // --- Confirm photos → early scene-analysis trigger ---
 document.getElementById('btn-confirm-photos').addEventListener('click', async () => {
+  document.getElementById('location-error').setAttribute('hidden', '');
   const btn = document.getElementById('btn-confirm-photos');
   btn.disabled = true;
-  btn.textContent = 'Sending…';
+  btn.textContent = 'Getting location\u2026';
 
-  let lat = 0, lng = 0;
-  try {
-    const pos = await new Promise((res, rej) =>
-      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 10_000, maximumAge: 60_000 })
-    );
-    lat = pos.coords.latitude;
-    lng = pos.coords.longitude;
-  } catch {
-    // Step 4 adds proper blocking message; for now proceed without location
-    console.warn('Location unavailable');
+  let lat = null, lng = null;
+  if (navigator.geolocation) {
+    try {
+      const pos = await new Promise((res, rej) =>
+        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 10_000, maximumAge: 60_000 })
+      );
+      lat = pos.coords.latitude;
+      lng = pos.coords.longitude;
+    } catch (err) {
+      if (err?.code === 1) {
+        btn.disabled = false;
+        btn.textContent = 'Confirm photos';
+        document.getElementById('location-error').removeAttribute('hidden');
+        return;
+      }
+      console.warn('Location unavailable:', err?.message);
+    }
   }
+
+  btn.textContent = 'Sending\u2026';
 
   const form = new FormData();
   form.append('photo_1', photos.get(1), 'photo_1.jpg');
   if (photos.has(2)) form.append('photo_2', photos.get(2), 'photo_2.jpg');
   if (photos.has(3)) form.append('photo_3', photos.get(3), 'photo_3.jpg');
-  form.append('lat', lat);
-  form.append('lng', lng);
+  if (lat !== null) form.append('lat', lat);
+  if (lng !== null) form.append('lng', lng);
 
   try {
     const res = await fetch('/api/session/photos', { method: 'POST', body: form });
