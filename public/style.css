@@ -160,6 +160,12 @@ p {
   padding: 0 10px;
 }
 
+.btn--active {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
 /* Chips */
 
 .chip-row {

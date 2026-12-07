@@ -1,6 +1,8 @@
 import json
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import anthropic
 
@@ -15,6 +17,7 @@ async def run_director_streaming(
     scene: SceneAnalysis,
     context: dict,
     inputs: dict,
+    trace_out: dict[str, Any] | None = None,
 ) -> AsyncIterator[str]:
     user_message = (
         "## Scene analysis\n"
@@ -28,6 +31,8 @@ async def run_director_streaming(
         f"- Mood: {inputs.get('mood') or 'none'}\n"
     )
 
+    t0 = time.monotonic()
+    first_chunk = True
     async with _client.messages.stream(
         model=settings.director_model,
         max_tokens=2048,
@@ -35,4 +40,12 @@ async def run_director_streaming(
         messages=[{"role": "user", "content": user_message}],
     ) as stream:
         async for chunk in stream.text_stream:
+            if first_chunk and trace_out is not None:
+                trace_out["ttft_s"] = round(time.monotonic() - t0, 2)
+                first_chunk = False
             yield chunk
+        if trace_out is not None:
+            msg = await stream.get_final_message()
+            trace_out["input_tokens"] = msg.usage.input_tokens
+            trace_out["output_tokens"] = msg.usage.output_tokens
+            trace_out["duration_s"] = round(time.monotonic() - t0, 2)

@@ -520,6 +520,7 @@ function showCard(index) {
   } else {
     badge.setAttribute('hidden', '');
   }
+  resetFeedbackButtons();
   renderBullets('card-environment', card.environment);
   renderBullets('card-posing', card.posing);
   renderBullets('card-camera', card.camera);
@@ -541,6 +542,49 @@ function updateCardLabel() {
     document.getElementById('card-ready-badge').setAttribute('hidden', '');
   }
 }
+
+// ===== FEEDBACK =====
+
+function postFeedback(type) {
+  const sessionId = getSessionId();
+  if (!sessionId) return;
+  const form = new FormData();
+  form.append('card_index', _currentCardIndex);
+  form.append('type', type);
+  fetch(`/api/session/${sessionId}/feedback`, { method: 'POST', body: form }).catch(() => {});
+}
+
+function resetFeedbackButtons() {
+  document.getElementById('btn-thumbs-up').classList.remove('btn--active');
+  document.getElementById('btn-thumbs-down').classList.remove('btn--active');
+  document.getElementById('btn-shot-done').classList.remove('btn--active');
+}
+
+document.getElementById('btn-thumbs-up').addEventListener('click', function () {
+  const wasActive = this.classList.contains('btn--active');
+  resetFeedbackButtons();
+  if (!wasActive) {
+    this.classList.add('btn--active');
+    postFeedback('thumbs_up');
+  }
+});
+
+document.getElementById('btn-thumbs-down').addEventListener('click', function () {
+  const wasActive = this.classList.contains('btn--active');
+  resetFeedbackButtons();
+  if (!wasActive) {
+    this.classList.add('btn--active');
+    postFeedback('thumbs_down');
+  }
+});
+
+document.getElementById('btn-shot-done').addEventListener('click', function () {
+  const wasActive = this.classList.contains('btn--active');
+  if (!wasActive) {
+    this.classList.add('btn--active');
+    postFeedback('shot_done');
+  }
+});
 
 document.getElementById('btn-card-done').addEventListener('click', () => {
   _currentCardIndex++;

@@ -114,7 +114,7 @@ async def main() -> None:
     # ── Scene analysis ──────────────────────────────────────────
     print("→ Scene analysis starting…")
     t0 = time.perf_counter()
-    scene: SceneAnalysis = await run_scene_analysis(images)
+    scene, _ = await run_scene_analysis(images)
     t_scene = time.perf_counter() - t0
     print(f"✓ Scene analysis done in {t_scene:.1f}s")
     print(f"  Light:  {scene.light_quality}")

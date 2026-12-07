@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import datetime
 import json
+import time
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -16,6 +18,7 @@ from app.context import run_context_scout
 from app.director import run_director_streaming
 from app.scene import run_scene_analysis
 from app.schemas import SceneAnalysis
+from app.trace import log_feedback, log_trace
 
 
 # session_id -> {"task": asyncio.Task, "context_task": asyncio.Task, "lat": float | None, "lng": float | None}
@@ -81,8 +84,9 @@ async def generate(
         yield sse({"type": "status", "message": "Analyzing photos\u2026"})
 
         task: asyncio.Task = entry["task"]
+        scene_usage: dict = {}
         try:
-            scene: SceneAnalysis = await asyncio.wait_for(
+            scene, scene_usage = await asyncio.wait_for(
                 asyncio.shield(task),
                 timeout=settings.scene_analysis_timeout_s,
             )
@@ -113,9 +117,10 @@ async def generate(
             "mood": mood,
         }
 
+        director_trace: dict = {}
         card_number = 0
         accumulated = ""
-        async for chunk in run_director_streaming(scene, context, inputs):
+        async for chunk in run_director_streaming(scene, context, inputs, trace_out=director_trace):
             accumulated += chunk
             yield sse({"type": "chunk", "text": chunk})
             while "\n---\n" in accumulated:
@@ -130,6 +135,29 @@ async def generate(
 
         yield sse({"type": "done"})
 
+        log_trace({
+            "session_id": session_id,
+            "ts": datetime.datetime.utcnow().isoformat() + "Z",
+            "scene": {
+                "model": settings.scene_analysis_model,
+                "duration_s": scene_usage.get("duration_s"),
+                "input_tokens": scene_usage.get("input_tokens"),
+                "output_tokens": scene_usage.get("output_tokens"),
+            },
+            "context": {
+                "weather_ok": context.get("weather") is not None,
+                "sun_ok": context.get("sun") is not None,
+            },
+            "director": {
+                "model": settings.director_model,
+                "ttft_s": director_trace.get("ttft_s"),
+                "duration_s": director_trace.get("duration_s"),
+                "input_tokens": director_trace.get("input_tokens"),
+                "output_tokens": director_trace.get("output_tokens"),
+                "card_count": card_number,
+            },
+        })
+
     return StreamingResponse(
         stream(),
         media_type="text/event-stream",
@@ -138,6 +166,21 @@ async def generate(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.post("/api/session/{session_id}/feedback")
+async def feedback(
+    session_id: str,
+    card_index: Annotated[int, Form()],
+    type: Annotated[str, Form()],
+) -> dict:
+    log_feedback({
+        "session_id": session_id,
+        "ts": datetime.datetime.utcnow().isoformat() + "Z",
+        "card_index": card_index,
+        "type": type,
+    })
+    return {"ok": True}
 
 
 import os as _os
