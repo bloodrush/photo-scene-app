@@ -380,6 +380,9 @@ restoreLastInputs();
 
 let _parsedCards = [];
 let _currentCardIndex = 0;
+let _readyCardCount = 0;
+let _streamDone = false;
+let _waitingForNextCard = false;
 
 document.getElementById('btn-confirm-inputs').addEventListener('click', async () => {
   const btn = document.getElementById('btn-confirm-inputs');
@@ -400,6 +403,11 @@ document.getElementById('btn-confirm-inputs').addEventListener('click', async ()
   document.getElementById('waiting-message').textContent = 'Analyzing photos\u2026';
 
   let buffer = '';
+  _parsedCards = [];
+  _currentCardIndex = 0;
+  _readyCardCount = 0;
+  _streamDone = false;
+  _waitingForNextCard = false;
 
   try {
     const res = await fetch(`/api/session/${sessionId}/generate`, { method: 'POST', body: form });
@@ -423,12 +431,25 @@ document.getElementById('btn-confirm-inputs').addEventListener('click', async ()
           document.getElementById('waiting-message').textContent = event.message;
         } else if (event.type === 'chunk') {
           buffer += event.text;
+        } else if (event.type === 'card_ready') {
+          _readyCardCount = event.card_number;
+          _parsedCards = parseCards(buffer);
+          if (event.card_number === 1) {
+            _currentCardIndex = 0;
+            showCard(0);
+          } else if (_waitingForNextCard && _parsedCards[_currentCardIndex]) {
+            _waitingForNextCard = false;
+            showCard(_currentCardIndex);
+          } else if (_parsedCards[_currentCardIndex + 1]) {
+            showNextReadyBadge();
+          }
         } else if (event.type === 'error') {
           show('screen-inputs');
           updateStartButton();
           alert(event.message);
           break outer;
         } else if (event.type === 'done') {
+          _streamDone = true;
           _parsedCards = parseCards(buffer);
           if (_parsedCards.length === 0) {
             show('screen-inputs');
@@ -436,8 +457,16 @@ document.getElementById('btn-confirm-inputs').addEventListener('click', async ()
             alert('No cards were generated. Please try again.');
             break outer;
           }
-          _currentCardIndex = 0;
-          showCard(0);
+          const onCardScreen = !document.getElementById('screen-card').hasAttribute('hidden');
+          if (_waitingForNextCard && _parsedCards[_currentCardIndex]) {
+            _waitingForNextCard = false;
+            showCard(_currentCardIndex);
+          } else if (onCardScreen) {
+            updateCardLabel();
+          } else {
+            _currentCardIndex = 0;
+            showCard(0);
+          }
           break outer;
         }
       }
@@ -481,21 +510,46 @@ function renderBullets(id, bullets) {
 function showCard(index) {
   const card = _parsedCards[index];
   if (!card) return;
-  const total = _parsedCards.length;
-  document.getElementById('card-label').textContent = `Card ${index + 1} of ${total}`;
-  document.getElementById('card-ready-badge').removeAttribute('hidden');
+  const label = _streamDone
+    ? `Card ${index + 1} of ${_parsedCards.length}`
+    : `Card ${index + 1}`;
+  document.getElementById('card-label').textContent = label;
+  const badge = document.getElementById('card-ready-badge');
+  if (_parsedCards[index + 1]) {
+    badge.removeAttribute('hidden');
+  } else {
+    badge.setAttribute('hidden', '');
+  }
   renderBullets('card-environment', card.environment);
   renderBullets('card-posing', card.posing);
   renderBullets('card-camera', card.camera);
-  document.getElementById('btn-card-done').textContent =
-    index + 1 < total ? 'Next \u2192' : 'Done \u2192';
+  const isLast = _streamDone && index + 1 >= _parsedCards.length;
+  document.getElementById('btn-card-done').textContent = isLast ? 'Done \u2192' : 'Next \u2192';
   show('screen-card');
+}
+
+function showNextReadyBadge() {
+  document.getElementById('card-ready-badge').removeAttribute('hidden');
+}
+
+function updateCardLabel() {
+  const total = _parsedCards.length;
+  document.getElementById('card-label').textContent = `Card ${_currentCardIndex + 1} of ${total}`;
+  const isLast = _currentCardIndex + 1 >= total;
+  document.getElementById('btn-card-done').textContent = isLast ? 'Done \u2192' : 'Next \u2192';
+  if (!_parsedCards[_currentCardIndex + 1]) {
+    document.getElementById('card-ready-badge').setAttribute('hidden', '');
+  }
 }
 
 document.getElementById('btn-card-done').addEventListener('click', () => {
   _currentCardIndex++;
   if (_currentCardIndex < _parsedCards.length) {
     showCard(_currentCardIndex);
+  } else if (!_streamDone) {
+    _waitingForNextCard = true;
+    document.getElementById('waiting-message').textContent = 'Loading next card\u2026';
+    show('screen-waiting');
   } else {
     _parsedCards = [];
     _currentCardIndex = 0;

@@ -113,8 +113,20 @@ async def generate(
             "mood": mood,
         }
 
+        card_number = 0
+        accumulated = ""
         async for chunk in run_director_streaming(scene, context, inputs):
+            accumulated += chunk
             yield sse({"type": "chunk", "text": chunk})
+            while "\n---\n" in accumulated:
+                card_number += 1
+                yield sse({"type": "card_ready", "card_number": card_number})
+                idx = accumulated.index("\n---\n")
+                accumulated = accumulated[idx + 5:]
+
+        if accumulated.strip():
+            card_number += 1
+            yield sse({"type": "card_ready", "card_number": card_number})
 
         yield sse({"type": "done"})
 
