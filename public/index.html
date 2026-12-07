@@ -76,7 +76,11 @@
         <div class="input-section">
           <h3 class="input-section__title">Gear</h3>
           <div id="gear-list"></div>
-          <button class="btn btn-secondary btn-sm" id="btn-add-gear">Add gear</button>
+          <form class="gear-add-form" id="gear-add-form" hidden>
+            <input type="text" class="gear-add-input" id="gear-add-input" placeholder="Camera body, lens or phone model" autocomplete="off" />
+            <button type="submit" class="btn btn-secondary btn-sm">Add</button>
+          </form>
+          <button class="btn btn-secondary btn-sm" id="btn-add-gear">+ Add gear</button>
         </div>
 
         <div class="input-section">
@@ -98,8 +102,7 @@
             <button class="chip" data-value="group">Group</button>
           </div>
           <div id="subject-genders" hidden>
-            <label class="text-muted">Subject genders (optional)</label>
-            <input type="text" class="text-input" id="input-genders" placeholder="e.g. woman, man" />
+            <div id="subject-gender-pickers"></div>
           </div>
         </div>
 

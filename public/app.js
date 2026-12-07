@@ -99,6 +99,19 @@ function updateConfirmButton() {
   document.getElementById('btn-confirm-photos').disabled = photos.size < 1;
 }
 
+function resetPhotos() {
+  photos.forEach((_, slot) => {
+    const previewEl = document.getElementById(`preview-${slot}`);
+    if (previewEl?.src) URL.revokeObjectURL(previewEl.src);
+    if (previewEl) previewEl.src = '';
+    document.getElementById(`slot-${slot}`)?.classList.remove('photo-slot--captured');
+  });
+  photos.clear();
+  const confirmBtn = document.getElementById('btn-confirm-photos');
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = 'Confirm photos';
+}
+
 // --- Confirm photos → early scene-analysis trigger ---
 document.getElementById('btn-confirm-photos').addEventListener('click', async () => {
   const btn = document.getElementById('btn-confirm-photos');
@@ -135,5 +148,348 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
     btn.disabled = false;
     btn.textContent = 'Confirm photos';
     alert('Could not send photos. Please check your connection and try again.');
+  }
+});
+
+// ===== INPUTS SCREEN =====
+
+const GEAR_KEY = 'photo_director_gear';
+const LAST_INPUTS_KEY = 'photo_director_inputs';
+
+let _gearList = JSON.parse(localStorage.getItem(GEAR_KEY) || '[]');
+let _selectedGear = new Set();
+let _sessionType = null;
+let _subjectCount = null;
+let _subjectGenders = {};
+
+// --- Gear ---
+
+function saveGearList() {
+  localStorage.setItem(GEAR_KEY, JSON.stringify(_gearList));
+}
+
+function renderGearList() {
+  const container = document.getElementById('gear-list');
+  container.innerHTML = '';
+  _gearList.forEach(name => {
+    const row = document.createElement('div');
+    row.className = 'gear-item';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'gear-item__btn' + (_selectedGear.has(name) ? ' gear-item__btn--active' : '');
+    btn.textContent = name;
+    btn.addEventListener('click', () => {
+      if (_selectedGear.has(name)) {
+        _selectedGear.delete(name);
+      } else {
+        _selectedGear.add(name);
+      }
+      btn.classList.toggle('gear-item__btn--active', _selectedGear.has(name));
+      updateStartButton();
+    });
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'gear-item__delete';
+    del.innerHTML = '&times;';
+    del.setAttribute('aria-label', `Remove ${name}`);
+    del.addEventListener('click', () => {
+      _gearList = _gearList.filter(g => g !== name);
+      _selectedGear.delete(name);
+      saveGearList();
+      renderGearList();
+      updateStartButton();
+    });
+
+    row.appendChild(btn);
+    row.appendChild(del);
+    container.appendChild(row);
+  });
+}
+
+function openGearForm() {
+  document.getElementById('gear-add-form').removeAttribute('hidden');
+  document.getElementById('btn-add-gear').setAttribute('hidden', '');
+  document.getElementById('gear-add-input').focus();
+}
+
+function closeGearForm() {
+  document.getElementById('gear-add-input').value = '';
+  document.getElementById('gear-add-form').setAttribute('hidden', '');
+  document.getElementById('btn-add-gear').removeAttribute('hidden');
+}
+
+document.getElementById('btn-add-gear').addEventListener('click', openGearForm);
+
+document.getElementById('gear-add-input').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeGearForm(); }
+});
+
+document.getElementById('gear-add-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const input = document.getElementById('gear-add-input');
+  const name = input.value.trim();
+  if (!name) { closeGearForm(); return; }
+  if (!_gearList.includes(name)) {
+    _gearList.push(name);
+    saveGearList();
+  }
+  _selectedGear.add(name);
+  closeGearForm();
+  renderGearList();
+  updateStartButton();
+});
+
+// --- Session type chips (single-select) ---
+
+document.querySelectorAll('#chip-session-type .chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('#chip-session-type .chip').forEach(c => c.classList.remove('chip--active'));
+    chip.classList.add('chip--active');
+    _sessionType = chip.dataset.value;
+    updateStartButton();
+  });
+});
+
+// --- Subject count chips (single-select) ---
+
+document.querySelectorAll('#chip-subjects .chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('#chip-subjects .chip').forEach(c => c.classList.remove('chip--active'));
+    chip.classList.add('chip--active');
+    _subjectCount = chip.dataset.value;
+    renderGenderPickers();
+    updateStartButton();
+  });
+});
+
+// --- Per-subject gender pickers ---
+
+function renderGenderPickers() {
+  const container = document.getElementById('subject-genders');
+  const pickers = document.getElementById('subject-gender-pickers');
+  const count = parseInt(_subjectCount);
+  if (isNaN(count) || count < 1) {
+    container.setAttribute('hidden', '');
+    pickers.innerHTML = '';
+    _subjectGenders = {};
+    return;
+  }
+  _subjectGenders = {};
+  pickers.innerHTML = '';
+  for (let i = 1; i <= count; i++) {
+    const row = document.createElement('div');
+    row.className = 'subject-gender-row';
+
+    const label = document.createElement('div');
+    label.className = 'subject-gender-label';
+    label.textContent = count === 1 ? 'Gender (optional)' : `Subject ${i} gender (optional)`;
+    row.appendChild(label);
+
+    const chipRow = document.createElement('div');
+    chipRow.className = 'chip-row';
+    ['Woman', 'Man', 'Non-binary'].forEach(g => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'chip';
+      c.textContent = g;
+      c.addEventListener('click', () => {
+        const isActive = c.classList.contains('chip--active');
+        chipRow.querySelectorAll('.chip').forEach(x => x.classList.remove('chip--active'));
+        if (!isActive) {
+          c.classList.add('chip--active');
+          _subjectGenders[i] = g.toLowerCase();
+        } else {
+          delete _subjectGenders[i];
+        }
+      });
+      chipRow.appendChild(c);
+    });
+
+    row.appendChild(chipRow);
+    pickers.appendChild(row);
+  }
+  container.removeAttribute('hidden');
+}
+
+// --- Validation ---
+
+function updateStartButton() {
+  document.getElementById('btn-confirm-inputs').disabled =
+    _selectedGear.size === 0 || !_sessionType || !_subjectCount;
+}
+
+// --- Build subjects string for Director ---
+
+function buildSubjectsString() {
+  if (_subjectCount === 'group') return 'group';
+  const count = parseInt(_subjectCount);
+  const genders = [];
+  for (let i = 1; i <= count; i++) {
+    if (_subjectGenders[i]) genders.push(_subjectGenders[i]);
+  }
+  const noun = count === 1 ? 'subject' : 'subjects';
+  return genders.length ? `${count} ${noun}: ${genders.join(', ')}` : `${count} ${noun}`;
+}
+
+// --- Save / restore session inputs ---
+
+function saveLastInputs() {
+  localStorage.setItem(LAST_INPUTS_KEY, JSON.stringify({
+    sessionType: _sessionType,
+    subjectCount: _subjectCount,
+    selectedGear: [..._selectedGear],
+    mood: document.getElementById('input-mood').value.trim(),
+  }));
+}
+
+function restoreLastInputs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAST_INPUTS_KEY) || 'null');
+    if (saved?.selectedGear) {
+      _selectedGear = new Set(saved.selectedGear.filter(g => _gearList.includes(g)));
+    }
+    if (saved?.sessionType) {
+      const chip = document.querySelector(`#chip-session-type .chip[data-value="${saved.sessionType}"]`);
+      if (chip) { chip.classList.add('chip--active'); _sessionType = saved.sessionType; }
+    }
+    if (saved?.subjectCount) {
+      const chip = document.querySelector(`#chip-subjects .chip[data-value="${saved.subjectCount}"]`);
+      if (chip) { chip.classList.add('chip--active'); _subjectCount = saved.subjectCount; renderGenderPickers(); }
+    }
+    if (saved?.mood) document.getElementById('input-mood').value = saved.mood;
+  } catch {}
+  renderGearList();
+  updateStartButton();
+}
+
+restoreLastInputs();
+
+// ===== GENERATE: SSE CONSUMER =====
+
+let _parsedCards = [];
+let _currentCardIndex = 0;
+
+document.getElementById('btn-confirm-inputs').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-confirm-inputs');
+  btn.disabled = true;
+  saveLastInputs();
+
+  const sessionId = getSessionId();
+  if (!sessionId) { updateStartButton(); return; }
+
+  const form = new FormData();
+  form.append('gear', [..._selectedGear].join(', '));
+  form.append('session_type', _sessionType);
+  form.append('subjects', buildSubjectsString());
+  const mood = document.getElementById('input-mood').value.trim();
+  if (mood) form.append('mood', mood);
+
+  show('screen-waiting');
+  document.getElementById('waiting-message').textContent = 'Analyzing photos\u2026';
+
+  let buffer = '';
+
+  try {
+    const res = await fetch(`/api/session/${sessionId}/generate`, { method: 'POST', body: form });
+    if (!res.ok) throw new Error(`Server error ${res.status}`);
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let sseBuffer = '';
+
+    outer: while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      sseBuffer += decoder.decode(value, { stream: true });
+      const lines = sseBuffer.split('\n');
+      sseBuffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        let event;
+        try { event = JSON.parse(line.slice(6)); } catch { continue; }
+        if (event.type === 'status') {
+          document.getElementById('waiting-message').textContent = event.message;
+        } else if (event.type === 'chunk') {
+          buffer += event.text;
+        } else if (event.type === 'error') {
+          show('screen-inputs');
+          updateStartButton();
+          alert(event.message);
+          break outer;
+        } else if (event.type === 'done') {
+          _parsedCards = parseCards(buffer);
+          if (_parsedCards.length === 0) {
+            show('screen-inputs');
+            updateStartButton();
+            alert('No cards were generated. Please try again.');
+            break outer;
+          }
+          _currentCardIndex = 0;
+          showCard(0);
+          break outer;
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Generation failed:', err);
+    show('screen-inputs');
+    updateStartButton();
+    alert(`Generation failed: ${err.message}`);
+  }
+});
+
+// ===== CARD DISPLAY =====
+
+function parseCards(text) {
+  return text.split(/\n---\n/).map(s => s.trim()).filter(s => s).map(section => ({
+    environment: extractBullets(section, 'Environment'),
+    posing: extractBullets(section, 'Posing'),
+    camera: extractBullets(section, 'Camera'),
+  }));
+}
+
+function extractBullets(text, heading) {
+  // matches **Heading** or ### Heading, case-insensitive
+  const pattern = `(?:\\*\\*${heading}\\*\\*|#{1,3}\\s*${heading})([\\s\\S]*?)(?=\\n(?:\\*\\*|#{1,3}\\s)|$)`;
+  const m = text.match(new RegExp(pattern, 'i'));
+  if (!m) return [];
+  return m[1].trim().split('\n').map(l => l.replace(/^-\s*/, '').trim()).filter(l => l);
+}
+
+function renderBullets(id, bullets) {
+  const ul = document.getElementById(id);
+  ul.innerHTML = '';
+  bullets.forEach(text => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    ul.appendChild(li);
+  });
+}
+
+function showCard(index) {
+  const card = _parsedCards[index];
+  if (!card) return;
+  const total = _parsedCards.length;
+  document.getElementById('card-label').textContent = `Card ${index + 1} of ${total}`;
+  document.getElementById('card-ready-badge').removeAttribute('hidden');
+  renderBullets('card-environment', card.environment);
+  renderBullets('card-posing', card.posing);
+  renderBullets('card-camera', card.camera);
+  document.getElementById('btn-card-done').textContent =
+    index + 1 < total ? 'Next \u2192' : 'Done \u2192';
+  show('screen-card');
+}
+
+document.getElementById('btn-card-done').addEventListener('click', () => {
+  _currentCardIndex++;
+  if (_currentCardIndex < _parsedCards.length) {
+    showCard(_currentCardIndex);
+  } else {
+    _parsedCards = [];
+    _currentCardIndex = 0;
+    resetPhotos();
+    show('screen-photos');
   }
 });
