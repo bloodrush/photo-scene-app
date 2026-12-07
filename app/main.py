@@ -41,16 +41,16 @@ async def health() -> dict:
 @app.post("/api/session/photos")
 async def upload_photos(
     photo_1: UploadFile,
-    photo_2: UploadFile,
-    photo_3: UploadFile,
-    lat: Annotated[float, Form()],
-    lng: Annotated[float, Form()],
+    photo_2: UploadFile | None = None,
+    photo_3: UploadFile | None = None,
+    lat: Annotated[float | None, Form()] = None,
+    lng: Annotated[float | None, Form()] = None,
 ) -> dict:
-    images = [
-        await photo_1.read(),
-        await photo_2.read(),
-        await photo_3.read(),
-    ]
+    images = [await photo_1.read()]
+    if photo_2 is not None:
+        images.append(await photo_2.read())
+    if photo_3 is not None:
+        images.append(await photo_3.read())
     task = asyncio.create_task(run_scene_analysis(images))
     session_id = str(uuid.uuid4())
     _sessions[session_id] = {"task": task, "lat": lat, "lng": lng}

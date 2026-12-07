@@ -34,7 +34,7 @@ document.getElementById('btn-disclosure-accept').addEventListener('click', () =>
 // --- Camera: open ---
 async function openCameraForSlot(slot) {
   _captureSlot = slot;
-  cameraSlotLabel.textContent = `Photo ${slot} of 3`;
+  cameraSlotLabel.textContent = `Photo ${slot}`;
   btnCapture.disabled = true; // disabled until canplay fires inside startCamera
   try {
     _cameraStream = await startCamera(videoEl);
@@ -96,7 +96,7 @@ document.querySelectorAll('.photo-slot__retake').forEach(btn =>
 );
 
 function updateConfirmButton() {
-  document.getElementById('btn-confirm-photos').disabled = photos.size < 3;
+  document.getElementById('btn-confirm-photos').disabled = photos.size < 1;
 }
 
 // --- Confirm photos → early scene-analysis trigger ---
@@ -119,8 +119,8 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
 
   const form = new FormData();
   form.append('photo_1', photos.get(1), 'photo_1.jpg');
-  form.append('photo_2', photos.get(2), 'photo_2.jpg');
-  form.append('photo_3', photos.get(3), 'photo_3.jpg');
+  if (photos.has(2)) form.append('photo_2', photos.get(2), 'photo_2.jpg');
+  if (photos.has(3)) form.append('photo_3', photos.get(3), 'photo_3.jpg');
   form.append('lat', lat);
   form.append('lng', lng);
 
