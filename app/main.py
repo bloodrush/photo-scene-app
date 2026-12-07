@@ -91,10 +91,11 @@ async def generate(
                 timeout=settings.scene_analysis_timeout_s,
             )
         except asyncio.TimeoutError:
-            yield sse({"type": "error", "message": "Scene analysis timed out."})
+            yield sse({"type": "error", "message": "Scene analysis timed out. Please try again."})
             return
         except Exception as exc:
-            yield sse({"type": "error", "message": f"Scene analysis failed: {exc}"})
+            print(f"scene_analysis_error session={session_id} error={exc!r}", flush=True)
+            yield sse({"type": "error", "message": "Scene analysis failed. Please try again."})
             return
 
         yield sse({"type": "status", "message": "Planning shots\u2026"})
@@ -120,14 +121,19 @@ async def generate(
         director_trace: dict = {}
         card_number = 0
         accumulated = ""
-        async for chunk in run_director_streaming(scene, context, inputs, trace_out=director_trace):
-            accumulated += chunk
-            yield sse({"type": "chunk", "text": chunk})
-            while "\n---\n" in accumulated:
-                card_number += 1
-                yield sse({"type": "card_ready", "card_number": card_number})
-                idx = accumulated.index("\n---\n")
-                accumulated = accumulated[idx + 5:]
+        try:
+            async with asyncio.timeout(settings.director_timeout_s):
+                async for chunk in run_director_streaming(scene, context, inputs, trace_out=director_trace):
+                    accumulated += chunk
+                    yield sse({"type": "chunk", "text": chunk})
+                    while "\n---\n" in accumulated:
+                        card_number += 1
+                        yield sse({"type": "card_ready", "card_number": card_number})
+                        idx = accumulated.index("\n---\n")
+                        accumulated = accumulated[idx + 5:]
+        except asyncio.TimeoutError:
+            yield sse({"type": "error", "message": "Shot planning timed out. Please try again."})
+            return
 
         if accumulated.strip():
             card_number += 1

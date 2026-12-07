@@ -166,7 +166,7 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
 const GEAR_KEY = 'photo_director_gear';
 const LAST_INPUTS_KEY = 'photo_director_inputs';
 
-let _gearList = JSON.parse(localStorage.getItem(GEAR_KEY) || '[]');
+let _gearList = (() => { try { return JSON.parse(localStorage.getItem(GEAR_KEY) || '[]'); } catch { return []; } })();
 let _selectedGear = new Set();
 let _sessionType = null;
 let _subjectCount = null;

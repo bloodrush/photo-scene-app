@@ -61,7 +61,7 @@ async def _get_weather(lat: float, lng: float) -> dict:
     async with httpx.AsyncClient(timeout=10.0) as client:
         r = await client.get(_WEATHER_URL, params=params)
         r.raise_for_status()
-    cur = r.json()["current"]
+    cur = r.json().get("current") or {}
     code = cur.get("weather_code", 0)
     return {
         "description": _WMO.get(code, f"weather code {code}"),
