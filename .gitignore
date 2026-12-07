@@ -9,4 +9,3 @@ scripts/fixtures/*.jpg
 scripts/fixtures/*.jpeg
 scripts/fixtures/*.png
 .vercel
-public/
