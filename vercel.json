@@ -1,5 +1,6 @@
 {
-  "outputDirectory": "web",
+  "buildCommand": "cp -r web public",
+  "outputDirectory": "public",
   "functions": {
     "api/index.py": {
       "maxDuration": 300
