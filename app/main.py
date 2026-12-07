@@ -115,6 +115,7 @@ async def generate(
     )
 
 
-from pathlib import Path as _Path
-_WEB_DIR = _Path(__file__).parent.parent / "web"
-app.mount("/", StaticFiles(directory=str(_WEB_DIR), html=True))
+import os as _os
+if not _os.getenv("VERCEL"):
+    from pathlib import Path as _Path
+    app.mount("/", StaticFiles(directory=str(_Path(__file__).parent.parent / "web"), html=True))
