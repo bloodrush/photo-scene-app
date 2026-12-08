@@ -122,9 +122,13 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
   let lat = null, lng = null;
   if (navigator.geolocation) {
     try {
-      const pos = await new Promise((res, rej) =>
-        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 10_000, maximumAge: 60_000 })
+      const geoPromise = new Promise((res, rej) =>
+        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 7_000, maximumAge: 60_000 })
       );
+      const timeoutPromise = new Promise((_, rej) =>
+        setTimeout(() => rej({ code: 3, message: 'location timeout' }), 8_000)
+      );
+      const pos = await Promise.race([geoPromise, timeoutPromise]);
       lat = pos.coords.latitude;
       lng = pos.coords.longitude;
     } catch (err) {
@@ -136,7 +140,8 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
         document.getElementById('location-denied-instructions').textContent = '';
         return;
       }
-      console.warn('Location unavailable:', err?.message);
+      // timeout or unavailable — proceed without location
+      console.warn('Location unavailable, continuing without:', err?.message ?? err);
     }
   }
 
@@ -177,9 +182,13 @@ document.getElementById('btn-allow-location').addEventListener('click', async ()
   btn.disabled = true;
   btn.textContent = 'Requesting\u2026';
   try {
-    await new Promise((res, rej) =>
-      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 10_000, maximumAge: 60_000 })
+    const geoPromise = new Promise((res, rej) =>
+      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 7_000, maximumAge: 60_000 })
     );
+    const timeoutPromise = new Promise((_, rej) =>
+      setTimeout(() => rej({ code: 3, message: 'location timeout' }), 8_000)
+    );
+    await Promise.race([geoPromise, timeoutPromise]);
     document.getElementById('location-error').setAttribute('hidden', '');
     document.getElementById('btn-confirm-photos').click();
   } catch (err) {
