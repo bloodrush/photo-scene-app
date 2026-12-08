@@ -133,6 +133,7 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
         btn.textContent = 'Confirm photos';
         document.getElementById('location-error').removeAttribute('hidden');
         document.getElementById('location-denied-hint').setAttribute('hidden', '');
+        document.getElementById('location-denied-instructions').textContent = '';
         return;
       }
       console.warn('Location unavailable:', err?.message);
@@ -163,6 +164,14 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
 });
 
 // --- Allow location button ---
+function _locationDeniedInstructions() {
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (isIOS) {
+    return 'Tap the \u00AA or lock icon in the address bar \u2192 Website Settings \u2192 Location \u2192 Allow. Then reload. You\'ll need to retake your photos.';
+  }
+  return 'Tap the lock icon in the address bar \u2192 Permissions \u2192 Location \u2192 Allow. Then reload. You\'ll need to retake your photos.';
+}
+
 document.getElementById('btn-allow-location').addEventListener('click', async () => {
   const btn = document.getElementById('btn-allow-location');
   btn.disabled = true;
@@ -177,9 +186,14 @@ document.getElementById('btn-allow-location').addEventListener('click', async ()
     btn.disabled = false;
     btn.textContent = 'Allow location';
     if (err?.code === 1) {
+      document.getElementById('location-denied-instructions').textContent = _locationDeniedInstructions();
       document.getElementById('location-denied-hint').removeAttribute('hidden');
     }
   }
+});
+
+document.getElementById('btn-reload-page').addEventListener('click', () => {
+  window.location.reload();
 });
 
 // ===== INPUTS SCREEN =====

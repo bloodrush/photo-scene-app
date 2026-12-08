@@ -66,7 +66,10 @@
           <p class="location-error__title">Location access required</p>
           <p class="location-error__body">This app needs your location for sun direction and weather.</p>
           <button id="btn-allow-location" class="btn btn-secondary">Allow location</button>
-          <p id="location-denied-hint" class="location-error__hint" hidden>Permission was blocked. Go to your browser settings, enable location for this site, then reload.</p>
+          <div id="location-denied-hint" hidden>
+            <p class="location-error__hint" id="location-denied-instructions"></p>
+            <button id="btn-reload-page" class="btn btn-secondary">Reload page</button>
+          </div>
         </div>
         <button id="btn-confirm-photos" class="btn btn-primary" disabled>Confirm photos</button>
       </div>
