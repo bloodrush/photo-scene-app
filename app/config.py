@@ -15,5 +15,9 @@ class Settings(BaseSettings):
     director_timeout_s: int = 180
     place_lookup_timeout_s: int = 10
 
+    # CORS — space-separated origins, e.g. "https://your-app.vercel.app"
+    # Defaults to wildcard for local dev; set explicitly in production.
+    cors_origins: list[str] = ["*"]
+
 
 settings = Settings()

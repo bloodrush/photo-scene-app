@@ -611,7 +611,14 @@ p {
 
 .location-error__body {
   font-size: 0.875rem;
-  margin: 0;
+  margin: 0 0 10px 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.location-error__hint {
+  font-size: 0.8125rem;
+  margin: 8px 0 0 0;
   color: var(--text-muted);
   line-height: 1.5;
 }

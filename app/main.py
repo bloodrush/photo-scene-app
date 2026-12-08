@@ -9,7 +9,8 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import FastAPI, Form, UploadFile
+from fastapi import FastAPI, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -20,9 +21,22 @@ from app.scene import run_scene_analysis
 from app.schemas import SceneAnalysis
 from app.trace import log_feedback, log_trace
 
+_SESSION_TTL_S = 3600  # 1 hour
+_ALLOWED_FEEDBACK_TYPES = {"thumbs_up", "thumbs_down", "shot_done"}
 
-# session_id -> {"task": asyncio.Task, "context_task": asyncio.Task, "lat": float | None, "lng": float | None}
+# session_id -> {"task": asyncio.Task, "context_task": asyncio.Task, "lat": float | None, "lng": float | None, "created_at": float}
 _sessions: dict[str, dict] = {}
+
+
+def _prune_sessions() -> None:
+    cutoff = time.monotonic() - _SESSION_TTL_S
+    stale = [sid for sid, e in _sessions.items() if e["created_at"] < cutoff]
+    for sid in stale:
+        entry = _sessions.pop(sid)
+        for key in ("task", "context_task"):
+            t: asyncio.Task | None = entry.get(key)
+            if t is not None and not t.done():
+                t.cancel()
 
 
 @asynccontextmanager
@@ -36,6 +50,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/api/health")
@@ -51,6 +72,7 @@ async def upload_photos(
     lat: Annotated[float | None, Form()] = None,
     lng: Annotated[float | None, Form()] = None,
 ) -> dict:
+    _prune_sessions()
     images = [await photo_1.read()]
     if photo_2 is not None:
         images.append(await photo_2.read())
@@ -59,7 +81,13 @@ async def upload_photos(
     task = asyncio.create_task(run_scene_analysis(images))
     context_task = asyncio.create_task(run_context_scout(lat, lng))
     session_id = str(uuid.uuid4())
-    _sessions[session_id] = {"task": task, "context_task": context_task, "lat": lat, "lng": lng}
+    _sessions[session_id] = {
+        "task": task,
+        "context_task": context_task,
+        "lat": lat,
+        "lng": lng,
+        "created_at": time.monotonic(),
+    }
     return {"session_id": session_id}
 
 
@@ -121,9 +149,10 @@ async def generate(
         director_trace: dict = {}
         card_number = 0
         accumulated = ""
+        director_gen = run_director_streaming(scene, context, inputs, trace_out=director_trace)
         try:
             async with asyncio.timeout(settings.director_timeout_s):
-                async for chunk in run_director_streaming(scene, context, inputs, trace_out=director_trace):
+                async for chunk in director_gen:
                     accumulated += chunk
                     yield sse({"type": "chunk", "text": chunk})
                     while "\n---\n" in accumulated:
@@ -134,6 +163,8 @@ async def generate(
         except asyncio.TimeoutError:
             yield sse({"type": "error", "message": "Shot planning timed out. Please try again."})
             return
+        finally:
+            await director_gen.aclose()
 
         if accumulated.strip():
             card_number += 1
@@ -180,6 +211,12 @@ async def feedback(
     card_index: Annotated[int, Form()],
     type: Annotated[str, Form()],
 ) -> dict:
+    if session_id not in _sessions:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    if card_index < 0 or card_index > 2:
+        raise HTTPException(status_code=422, detail="card_index must be 0–2.")
+    if type not in _ALLOWED_FEEDBACK_TYPES:
+        raise HTTPException(status_code=422, detail=f"type must be one of {_ALLOWED_FEEDBACK_TYPES}.")
     log_feedback({
         "session_id": session_id,
         "ts": datetime.datetime.utcnow().isoformat() + "Z",

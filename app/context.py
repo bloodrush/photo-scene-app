@@ -76,16 +76,16 @@ async def run_context_scout(lat: float | None, lng: float | None) -> dict:
     if lat is None or lng is None:
         return {"sun": None, "weather": None, "place": None}
 
-    sun: dict | None = None
-    weather: dict | None = None
+    loop = asyncio.get_event_loop()
+    sun_coro = loop.run_in_executor(None, _get_sun, lat, lng)
+    results = await asyncio.gather(sun_coro, _get_weather(lat, lng), return_exceptions=True)
 
-    try:
-        sun = _get_sun(lat, lng)
-    except Exception:
-        pass
+    sun = results[0] if not isinstance(results[0], BaseException) else None
+    weather = results[1] if not isinstance(results[1], BaseException) else None
 
-    results = await asyncio.gather(_get_weather(lat, lng), return_exceptions=True)
-    if not isinstance(results[0], BaseException):
-        weather = results[0]
+    if isinstance(results[0], BaseException):
+        print(f"context_scout sun_error error={results[0]!r}", flush=True)
+    if isinstance(results[1], BaseException):
+        print(f"context_scout weather_error error={results[1]!r}", flush=True)
 
     return {"sun": sun, "weather": weather, "place": None}

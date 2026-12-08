@@ -132,6 +132,7 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
         btn.disabled = false;
         btn.textContent = 'Confirm photos';
         document.getElementById('location-error').removeAttribute('hidden');
+        document.getElementById('location-denied-hint').setAttribute('hidden', '');
         return;
       }
       console.warn('Location unavailable:', err?.message);
@@ -158,6 +159,26 @@ document.getElementById('btn-confirm-photos').addEventListener('click', async ()
     btn.disabled = false;
     btn.textContent = 'Confirm photos';
     alert('Could not send photos. Please check your connection and try again.');
+  }
+});
+
+// --- Allow location button ---
+document.getElementById('btn-allow-location').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-allow-location');
+  btn.disabled = true;
+  btn.textContent = 'Requesting\u2026';
+  try {
+    await new Promise((res, rej) =>
+      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 10_000, maximumAge: 60_000 })
+    );
+    document.getElementById('location-error').setAttribute('hidden', '');
+    document.getElementById('btn-confirm-photos').click();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Allow location';
+    if (err?.code === 1) {
+      document.getElementById('location-denied-hint').removeAttribute('hidden');
+    }
   }
 });
 
@@ -409,73 +430,100 @@ document.getElementById('btn-confirm-inputs').addEventListener('click', async ()
   _streamDone = false;
   _waitingForNextCard = false;
 
-  try {
-    const res = await fetch(`/api/session/${sessionId}/generate`, { method: 'POST', body: form });
-    if (!res.ok) throw new Error(`Server error ${res.status}`);
+  const MAX_RETRIES = 2;
+  let attempt = 0;
 
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let sseBuffer = '';
+  while (attempt <= MAX_RETRIES) {
+    let reader;
+    try {
+      const res = await fetch(`/api/session/${sessionId}/generate`, { method: 'POST', body: form });
+      if (res.status >= 500) {
+        attempt++;
+        if (attempt > MAX_RETRIES) throw new Error(`Server error ${res.status}`);
+        await new Promise(r => setTimeout(r, 1000 * attempt));
+        continue;
+      }
+      if (!res.ok) throw new Error(`Server error ${res.status}`);
 
-    outer: while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      sseBuffer += decoder.decode(value, { stream: true });
-      const lines = sseBuffer.split('\n');
-      sseBuffer = lines.pop();
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        let event;
-        try { event = JSON.parse(line.slice(6)); } catch { continue; }
-        if (event.type === 'status') {
-          document.getElementById('waiting-message').textContent = event.message;
-        } else if (event.type === 'chunk') {
-          buffer += event.text;
-        } else if (event.type === 'card_ready') {
-          _readyCardCount = event.card_number;
-          _parsedCards = parseCards(buffer);
-          if (event.card_number === 1) {
-            _currentCardIndex = 0;
-            showCard(0);
-          } else if (_waitingForNextCard && _parsedCards[_currentCardIndex]) {
-            _waitingForNextCard = false;
-            showCard(_currentCardIndex);
-          } else if (_parsedCards[_currentCardIndex + 1]) {
-            showNextReadyBadge();
-          }
-        } else if (event.type === 'error') {
-          show('screen-inputs');
-          updateStartButton();
-          alert(event.message);
-          break outer;
-        } else if (event.type === 'done') {
-          _streamDone = true;
-          _parsedCards = parseCards(buffer);
-          if (_parsedCards.length === 0) {
+      reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let sseBuffer = '';
+      let streamError = false;
+
+      outer: while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        sseBuffer += decoder.decode(value, { stream: true });
+        const lines = sseBuffer.split('\n');
+        sseBuffer = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          let event;
+          try { event = JSON.parse(line.slice(6)); } catch (e) { console.warn('SSE parse error:', e); continue; }
+          if (event.type === 'status') {
+            document.getElementById('waiting-message').textContent = event.message;
+          } else if (event.type === 'chunk') {
+            buffer += event.text;
+          } else if (event.type === 'card_ready') {
+            _readyCardCount = event.card_number;
+            _parsedCards = parseCards(buffer);
+            if (event.card_number === 1) {
+              _currentCardIndex = 0;
+              showCard(0);
+            } else if (_waitingForNextCard && _parsedCards[_currentCardIndex]) {
+              _waitingForNextCard = false;
+              showCard(_currentCardIndex);
+            } else if (_parsedCards[_currentCardIndex + 1]) {
+              showNextReadyBadge();
+            }
+          } else if (event.type === 'error') {
             show('screen-inputs');
             updateStartButton();
-            alert('No cards were generated. Please try again.');
+            alert(event.message);
+            streamError = true;
+            break outer;
+          } else if (event.type === 'done') {
+            _streamDone = true;
+            _parsedCards = parseCards(buffer);
+            if (_parsedCards.length === 0) {
+              show('screen-inputs');
+              updateStartButton();
+              alert('No cards were generated. Please try again.');
+              streamError = true;
+              break outer;
+            }
+            const onCardScreen = !document.getElementById('screen-card').hasAttribute('hidden');
+            if (_waitingForNextCard && _parsedCards[_currentCardIndex]) {
+              _waitingForNextCard = false;
+              showCard(_currentCardIndex);
+            } else if (onCardScreen) {
+              updateCardLabel();
+            } else {
+              _currentCardIndex = 0;
+              showCard(0);
+            }
             break outer;
           }
-          const onCardScreen = !document.getElementById('screen-card').hasAttribute('hidden');
-          if (_waitingForNextCard && _parsedCards[_currentCardIndex]) {
-            _waitingForNextCard = false;
-            showCard(_currentCardIndex);
-          } else if (onCardScreen) {
-            updateCardLabel();
-          } else {
-            _currentCardIndex = 0;
-            showCard(0);
-          }
-          break outer;
         }
       }
+      if (!streamError) break; // success
+      break; // application-level error — don't retry
+    } catch (err) {
+      const isTransient = err instanceof TypeError; // network error
+      attempt++;
+      if (isTransient && attempt <= MAX_RETRIES) {
+        console.warn(`Generation attempt ${attempt} failed, retrying…`, err);
+        await new Promise(r => setTimeout(r, 1000 * attempt));
+        continue;
+      }
+      console.error('Generation failed:', err);
+      show('screen-inputs');
+      updateStartButton();
+      alert(`Generation failed: ${err.message}`);
+      break;
+    } finally {
+      if (reader) { try { reader.cancel(); } catch { /* ignore */ } }
     }
-  } catch (err) {
-    console.error('Generation failed:', err);
-    show('screen-inputs');
-    updateStartButton();
-    alert(`Generation failed: ${err.message}`);
   }
 });
 
@@ -545,16 +593,24 @@ function updateCardLabel() {
 
 // ===== FEEDBACK =====
 
+let _feedbackInFlight = false;
+
 function postFeedback(type) {
+  if (_feedbackInFlight) return;
   const sessionId = getSessionId();
   if (!sessionId) return;
+  _feedbackInFlight = true;
   const form = new FormData();
   form.append('card_index', _currentCardIndex);
   form.append('type', type);
-  fetch(`/api/session/${sessionId}/feedback`, { method: 'POST', body: form }).catch(() => {});
+  fetch(`/api/session/${sessionId}/feedback`, { method: 'POST', body: form })
+    .then(r => { if (!r.ok) console.warn('Feedback not saved:', r.status); })
+    .catch(err => console.warn('Feedback request failed:', err))
+    .finally(() => { _feedbackInFlight = false; });
 }
 
 function resetFeedbackButtons() {
+  _feedbackInFlight = false;
   document.getElementById('btn-thumbs-up').classList.remove('btn--active');
   document.getElementById('btn-thumbs-down').classList.remove('btn--active');
   document.getElementById('btn-shot-done').classList.remove('btn--active');
